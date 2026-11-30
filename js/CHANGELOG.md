@@ -4,7 +4,7 @@
 
 - Added, `AdsFileService` and `AdsRpcClient.files`: write and delete files on the target PC through the TwinCAT system service (AMS port 10000), over the connection the client already holds. `writeFile(path, data)` makes the folders level by level, writes `path.tmp` in chunks and renames it, so a reader never opens half a file; `deleteFile(path)` returns false for a file that is not there. Paths take the forms the PLC's `FB_FileOpen` takes with `PATH_GENERIC`, `%TC_BOOTPRJPATH%` included. For servers that keep one ADS connection per PLC, where a second connection would evict the first.
 
-!> Not yet tried against a real system service; the index groups are the documented ones (FOPEN 120, FCLOSE 121, FWRITE 123, FDELETE 131, FRENAME 132, MKDIR 138).
+Tried against a TwinCAT 3.1.4026 usermode runtime (30-11-2026): a file sent to `%TC_BOOTPRJPATH%mobject\resources\text\` was read by the PLC. A failed command says which one and the ADS error, e.g. `FOPEN failed: ... (ADS 1803 Invalid parameter value(s))`.
 
 ## v2.5.0 - 03-08-2026
 

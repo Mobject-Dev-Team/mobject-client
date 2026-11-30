@@ -44,6 +44,8 @@ describe("AdsFileService", () => {
     const open = client.calls[3];
     expect(text(open.data)).toBe("%TC_BOOTPRJPATH%mobject\\resources\\text\\abc.tmp\0");
     expect(open.readLength).toBe(4);
+    // write + binary (not append), with PATH_GENERIC in the high word, as FB_FileOpen sends
+    expect(open.indexOffset).toBe(0x2 | 0x10 | (1 << 16));
     const writes = client.calls.filter((c) => c.indexGroup === C.ADSIGRP_SYSSERV_FWRITE);
     expect(writes.every((c) => c.indexOffset === 7)).toBe(true);
     expect(writes.reduce((n, c) => n + c.data.length, 0)).toBe(data.length);

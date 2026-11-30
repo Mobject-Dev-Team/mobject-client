@@ -14,12 +14,22 @@ const ADSIGRP_SYSSERV_FDELETE = 131;
 const ADSIGRP_SYSSERV_FRENAME = 132;
 const ADSIGRP_SYSSERV_MKDIR = 138;
 
+// Tc2_System FOPEN_MODE* (0x4 is FOPEN_MODEAPPEND, not binary)
 const FOPEN_MODEWRITE = 0x2;
-const FOPEN_MODEBINARY = 0x4;
+const FOPEN_MODEBINARY = 0x10;
 const PATH_GENERIC = 1; // E_OpenPath.PATH_GENERIC: the path as given
 const PATH_FLAGS = PATH_GENERIC << 16;
 
 const WRITE_CHUNK = 32 * 1024;
+
+const STEP_NAMES = {
+  [ADSIGRP_SYSSERV_FOPEN]: "FOPEN",
+  [ADSIGRP_SYSSERV_FCLOSE]: "FCLOSE",
+  [ADSIGRP_SYSSERV_FWRITE]: "FWRITE",
+  [ADSIGRP_SYSSERV_FDELETE]: "FDELETE",
+  [ADSIGRP_SYSSERV_FRENAME]: "FRENAME",
+  [ADSIGRP_SYSSERV_MKDIR]: "MKDIR",
+};
 
 const pathBuffer = (...paths) =>
   Buffer.concat(paths.map((p) => Buffer.from(`${p}\0`, "latin1")));
@@ -33,14 +43,29 @@ class AdsFileService {
     this.#client = client;
   }
 
-  #call(indexGroup, indexOffset, readLength, data) {
-    return this.#client.readWriteRaw(
-      indexGroup,
-      indexOffset,
-      readLength,
-      data,
-      SYSTEM_SERVICE_PORT,
-    );
+  async #call(indexGroup, indexOffset, readLength, data) {
+    try {
+      return await this.#client.readWriteRaw(
+        indexGroup,
+        indexOffset,
+        readLength,
+        data,
+        SYSTEM_SERVICE_PORT,
+      );
+    } catch (err) {
+      // say which command failed and what ADS said, not just "Command failed"
+      const step = STEP_NAMES[indexGroup] ?? `index group ${indexGroup}`;
+      const inner = typeof err?.getInnerException === "function" ? err.getInnerException() : null;
+      const info = err?.adsErrorInfo ?? inner?.adsErrorInfo ?? err?.adsError ?? null;
+      const code = info?.adsErrorCode ?? info?.errorCode;
+      const text = info?.adsErrorStr ?? info?.errorStr;
+      const wrapped = new Error(
+        `${step} failed: ${err?.message ?? err}${code !== undefined ? ` (ADS ${code}${text ? ` ${text}` : ""})` : ""}`,
+      );
+      wrapped.adsErrorCode = code;
+      wrapped.cause = err;
+      throw wrapped;
+    }
   }
 
   // Each level of a folder path, made in turn. A level that already exists
@@ -108,4 +133,6 @@ module.exports.constants = {
   ADSIGRP_SYSSERV_FRENAME,
   ADSIGRP_SYSSERV_MKDIR,
   PATH_FLAGS,
+  FOPEN_MODEWRITE,
+  FOPEN_MODEBINARY,
 };

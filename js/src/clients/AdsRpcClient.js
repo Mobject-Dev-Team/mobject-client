@@ -1,6 +1,7 @@
 const RpcClientBase = require("../core/RpcClientBase");
 const AdsClientConnectionStrategy = require("../strategies/AdsClientConnectionStrategy");
 const { Client } = require("ads-client");
+const AdsFileService = require("./AdsFileService");
 
 class AdsRpcClient extends RpcClientBase {
   #client;
@@ -42,6 +43,7 @@ class AdsRpcClient extends RpcClientBase {
 
     this.#client = client;
     this.#strategy = serverConnectionStrategy;
+    this.files = new AdsFileService(client);
   }
 
   async connect() {

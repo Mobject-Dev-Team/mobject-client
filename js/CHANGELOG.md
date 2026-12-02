@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.6.0 - 30-11-2026
+
+- Added, `AdsFileService` and `AdsRpcClient.files`: write and delete files on the target PC through the TwinCAT system service (AMS port 10000), over the connection the client already holds. `writeFile(path, data)` makes the folders level by level, writes `path.tmp` in chunks and renames it, so a reader never opens half a file; `deleteFile(path)` returns false for a file that is not there. Paths take the forms the PLC's `FB_FileOpen` takes with `PATH_GENERIC`, `%TC_BOOTPRJPATH%` included. For servers that keep one ADS connection per PLC, where a second connection would evict the first.
+
+Tried against a TwinCAT 3.1.4026 usermode runtime (30-11-2026): a file sent to `%TC_BOOTPRJPATH%mobject\resources\text\` was read by the PLC. A failed command says which one and the ADS error, e.g. `FOPEN failed: ... (ADS 1803 Invalid parameter value(s))`.
+
 ## v2.5.0 - 03-08-2026
 
 - Added, `abortAll(reason)` on the clients. Abandons every request still in flight, rejecting each with an `ABORTED` error. Returns how many were abandoned. Use it to tear a client down, or to make one safe to reuse after a caller has stopped waiting on something - without it an abandoned request keeps polling and its work queues ahead of whoever gets the client next.

@@ -17,6 +17,7 @@ const ADSIGRP_SYSSERV_MKDIR = 138;
 
 // Tc2_System FOPEN_MODE* (0x4 is FOPEN_MODEAPPEND, not binary)
 const FOPEN_MODEWRITE = 0x2;
+const FOPEN_MODEAPPEND = 0x4;
 const FOPEN_MODEBINARY = 0x10;
 const PATH_GENERIC = 1; // E_OpenPath.PATH_GENERIC: the path as given
 const PATH_FLAGS = PATH_GENERIC << 16;
@@ -93,7 +94,7 @@ class AdsFileService {
   //
   //   data         a Buffer (or string), or { file: "<local path>" } to stream
   //                a file from disk without reading it into memory (models of
-  //                hundreds of MB)
+  //                hundreds of MB); { file, start, length } sends part of it
   //   chunkBytes   bytes per FWRITE (default 1 MB)
   //   onProgress   (written, total) after each chunk
   //   signal       an AbortSignal: stops between chunks, deletes the temp file
@@ -135,6 +136,42 @@ class AdsFileService {
     }
   }
 
+  // Appends data to path (made if missing), with no temp file. For files sent
+  // a slice at a time across several queued jobs, so other ADS work can run
+  // between slices: append each slice to "<path>.tmp", then renameFile it.
+  // Takes the same data and options as writeFile.
+  async appendFile(path, data, { chunkBytes = WRITE_CHUNK, onProgress, signal } = {}) {
+    const source = await openSource(data, chunkBytes);
+    try {
+      const opened = await this.#call(
+        ADSIGRP_SYSSERV_FOPEN,
+        FOPEN_MODEAPPEND | FOPEN_MODEBINARY | PATH_FLAGS,
+        4,
+        pathBuffer(path),
+      );
+      const handle = Buffer.from(opened).readUInt32LE(0);
+      let written = 0;
+      try {
+        for await (const chunk of source.chunks()) {
+          if (signal?.aborted) throw abortError(signal);
+          await this.#call(ADSIGRP_SYSSERV_FWRITE, handle, 4, chunk);
+          written += chunk.length;
+          onProgress?.(written, source.size);
+        }
+      } finally {
+        await this.#call(ADSIGRP_SYSSERV_FCLOSE, handle, 0, Buffer.alloc(0)).catch(() => {});
+      }
+    } finally {
+      await source.close();
+    }
+  }
+
+  // Renames from to to, replacing to if it exists.
+  async renameFile(from, to) {
+    await this.deleteFile(to);
+    await this.#call(ADSIGRP_SYSSERV_FRENAME, PATH_FLAGS, 0, pathBuffer(from, to));
+  }
+
   // Deletes path. A file which is not there is already deleted.
   async deleteFile(path) {
     try {
@@ -157,12 +194,15 @@ async function openSource(data, chunkBytes) {
   const size = Math.max(1, Math.floor(chunkBytes));
   if (data && typeof data === "object" && !Buffer.isBuffer(data) && typeof data.file === "string") {
     const handle = await fs.promises.open(data.file, "r");
-    const { size: total } = await handle.stat();
+    const { size: fileSize } = await handle.stat();
+    const start = Math.max(0, Math.floor(data.start ?? 0));
+    const end = data.length == null ? fileSize : Math.min(fileSize, start + Math.floor(data.length));
+    const total = Math.max(0, end - start);
     return {
       size: total,
       async *chunks() {
-        for (let position = 0; position < total; position += size) {
-          const chunk = Buffer.alloc(Math.min(size, total - position));
+        for (let position = start; position < end; position += size) {
+          const chunk = Buffer.alloc(Math.min(size, end - position));
           const { bytesRead } = await handle.read(chunk, 0, chunk.length, position);
           if (bytesRead !== chunk.length) throw new Error(`${data.file} changed while it was being sent`);
           yield chunk;
@@ -193,5 +233,6 @@ module.exports.constants = {
   PATH_FLAGS,
   WRITE_CHUNK,
   FOPEN_MODEWRITE,
+  FOPEN_MODEAPPEND,
   FOPEN_MODEBINARY,
 };

@@ -5,6 +5,7 @@
 - Changed, `AdsFileService.writeFile` sends 1 MB per FWRITE instead of 32 KB. Measured on a TwinCAT 3.1.4026 usermode runtime over local ADS: a 300 MB file took 26.9 s at 32 KB and 1.7 s at 1 MB (1.4 s at 4 MB; requests up to 256 MB were accepted). `chunkBytes` sets it per call.
 - Added, `writeFile(path, { file: "<local path>" })` streams a file from disk a chunk at a time, for files too large to hold in memory (neural network models of hundreds of MB).
 - Added, `onProgress(written, total)` after each chunk, and `signal` (an `AbortSignal`) to stop between chunks.
+- Added, `appendFile(path, data)` and `renameFile(from, to)`, and `{ file, start, length }` to send part of a file: a large file can go a slice at a time in separate queued jobs, so other ADS work runs between slices, then be renamed into place.
 - Changed, a write that fails or is aborted now deletes its half-written `path.tmp` as well as closing it.
 
 Example.

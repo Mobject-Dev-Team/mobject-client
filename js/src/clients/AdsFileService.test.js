@@ -107,6 +107,28 @@ describe("AdsFileService", () => {
     expect(groups).not.toContain(C.ADSIGRP_SYSSERV_FRENAME);
   });
 
+  test("a file sent in slices: each slice appended, then renamed into place", async () => {
+    const fs = require("fs");
+    const os = require("os");
+    const path = require("path");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "adsfile-"));
+    const local = path.join(dir, "m");
+    fs.writeFileSync(local, Buffer.from("0123456789"));
+    const client = fakeClient();
+    const files = new AdsFileService(client);
+
+    await files.appendFile("x\\m.tmp", { file: local, start: 0, length: 6 }, { chunkBytes: 4 });
+    await files.appendFile("x\\m.tmp", { file: local, start: 6, length: 6 }, { chunkBytes: 4 });
+    await files.renameFile("x\\m.tmp", "x\\m");
+
+    const open = client.calls.filter((c) => c.indexGroup === C.ADSIGRP_SYSSERV_FOPEN);
+    expect(open.every((c) => c.indexOffset === (0x4 | 0x10 | (1 << 16)))).toBe(true);
+    const writes = client.calls.filter((c) => c.indexGroup === C.ADSIGRP_SYSSERV_FWRITE).map((c) => text(c.data));
+    expect(writes).toEqual(["0123", "45", "6789"]);
+    expect(client.calls.slice(-2).map((c) => c.indexGroup)).toEqual([C.ADSIGRP_SYSSERV_FDELETE, C.ADSIGRP_SYSSERV_FRENAME]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   test("deleting a file which is not there reports false, not an error", async () => {
     const files = new AdsFileService(fakeClient());
     await expect(files.deleteFile("nope")).resolves.toBe(false);

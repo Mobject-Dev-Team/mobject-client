@@ -129,6 +129,7 @@ class AdsFileService {
       }
       await this.#call(ADSIGRP_SYSSERV_FCLOSE, handle, 0, Buffer.alloc(0));
 
+      // not atomic: path is briefly missing (see renameFile)
       await this.deleteFile(path);
       await this.#call(ADSIGRP_SYSSERV_FRENAME, PATH_FLAGS, 0, pathBuffer(tempPath, path));
     } finally {
@@ -166,7 +167,10 @@ class AdsFileService {
     }
   }
 
-  // Renames from to to, replacing to if it exists.
+  // Renames from to to, replacing to if it exists. Not atomic: FRENAME will
+  // not overwrite, so to is deleted first and for a moment does not exist.
+  // A reader polling for to can see it missing, and a failed rename leaves
+  // no to at all; use a fresh name (e.g. a content hash) where that matters.
   async renameFile(from, to) {
     await this.deleteFile(to);
     await this.#call(ADSIGRP_SYSSERV_FRENAME, PATH_FLAGS, 0, pathBuffer(from, to));

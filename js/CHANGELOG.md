@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.7.0 - 02-12-2026
+
+- Changed, `AdsFileService.writeFile` sends 1 MB per FWRITE instead of 32 KB. Measured on a TwinCAT 3.1.4026 usermode runtime over local ADS: a 300 MB file took 26.9 s at 32 KB and 1.7 s at 1 MB (1.4 s at 4 MB; requests up to 256 MB were accepted). `chunkBytes` sets it per call.
+- Added, `writeFile(path, { file: "<local path>" })` streams a file from disk a chunk at a time, for files too large to hold in memory (neural network models of hundreds of MB).
+- Added, `onProgress(written, total)` after each chunk, and `signal` (an `AbortSignal`) to stop between chunks.
+- Added, `appendFile(path, data)` and `renameFile(from, to)`, and `{ file, start, length }` to send part of a file: a large file can go a slice at a time in separate queued jobs, so other ADS work runs between slices, then be renamed into place.
+- Changed, a write that fails or is aborted now deletes its half-written `path.tmp` as well as closing it.
+
+Example.
+
+``await client.files.writeFile(path, { file: "/data/models/abc" }, { onProgress: (w, t) => console.log(`${Math.round((100 * w) / t)}%`) });``
+
 ## v2.6.0 - 30-11-2026
 
 - Added, `AdsFileService` and `AdsRpcClient.files`: write and delete files on the target PC through the TwinCAT system service (AMS port 10000), over the connection the client already holds. `writeFile(path, data)` makes the folders level by level, writes `path.tmp` in chunks and renames it, so a reader never opens half a file; `deleteFile(path)` returns false for a file that is not there. Paths take the forms the PLC's `FB_FileOpen` takes with `PATH_GENERIC`, `%TC_BOOTPRJPATH%` included. For servers that keep one ADS connection per PLC, where a second connection would evict the first.

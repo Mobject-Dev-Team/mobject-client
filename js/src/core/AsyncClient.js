@@ -11,7 +11,14 @@ class AsyncClient {
   #chunkSize;
   #debug = false;
   #sessionId = null;
-  #idGenerator = new SequentialRequestIdGenerator();
+  // Request ids carry a non-numeric prefix. mobject-server files a chunked
+  // request under its Request-Id and a pending or chunked response under a
+  // Response-Id from its own counter ("1", "2", ...), in the same per-session
+  // store. A bare number here can equal a Response-Id: the pending response
+  // then overwrites the chunked request, the server disposes it as the
+  // request's leftovers, and the follow-up fails with RESPONSE_NOT_FOUND.
+  // The prefix keeps the two apart on any server version.
+  #idGenerator = new SequentialRequestIdGenerator(0, "r");
   #taskQueue = new TaskQueue();
 
   #STATUS = {

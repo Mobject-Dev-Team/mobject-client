@@ -48,6 +48,31 @@ const pending = (responseId = "1", retryDelay = 0) =>
 const success = (payload) =>
   reply({ "Session-Id": "1", Status: "Success" }, payload);
 
+describe("AsyncClient request ids", () => {
+  const marshaller = new JsonPayloadMarshaller();
+
+  test("every chunk of a chunked request carries a non-numeric Request-Id", async () => {
+    // mobject-server stores chunked requests by Request-Id and pending
+    // responses by its own numeric Response-Id in one per-session store, so
+    // a numeric Request-Id can collide with a Response-Id.
+    const accepted = reply({ "Session-Id": "1", Status: "Accepted" });
+    const strategy = new ScriptedStrategy([
+      { response: accepted },
+      { response: accepted },
+      { response: success('"done"') },
+    ]);
+    const client = new AsyncClient(strategy, { chunkSize: 4 });
+
+    await client.request(new Header(), "0123456789", marshaller);
+
+    expect(strategy.requests.length).toBe(3);
+    for (const { serializedHeader } of strategy.requests) {
+      const requestId = JSON.parse(serializedHeader)["Request-Id"];
+      expect(requestId).toBe("r1");
+    }
+  });
+});
+
 describe("AsyncClient inactivity timeout", () => {
   const marshaller = new JsonPayloadMarshaller();
 

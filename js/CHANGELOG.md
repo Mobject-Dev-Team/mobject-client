@@ -1,5 +1,9 @@
 # Changelog
 
+## v2.7.1 - 17-12-2026
+
+- Fixed, a large request (one sent in chunks, such as a graph holding a big image) could fail with `RESPONSE_NOT_FOUND` ("No pending or chunked response exists for this Response-Id"). mobject-server files a chunked request under its Request-Id and a pending response under its own numeric Response-Id in the same per-session store; when the two numbers matched, the pending response overwrote the request and was then disposed with it. Request ids now carry a prefix (`r1`, `r2`, ...) so they can never equal a Response-Id. Most likely just after the PLC starts, when both counters are low: on a dev runtime a 15.7 MB image failed 4 runs in a row after activation.
+
 ## v2.7.0 - 02-12-2026
 
 - Changed, `AdsFileService.writeFile` sends 1 MB per FWRITE instead of 32 KB. Measured on a TwinCAT 3.1.4026 usermode runtime over local ADS: a 300 MB file took 26.9 s at 32 KB and 1.7 s at 1 MB (1.4 s at 4 MB; requests up to 256 MB were accepted). `chunkBytes` sets it per call.

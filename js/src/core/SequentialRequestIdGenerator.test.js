@@ -28,4 +28,10 @@ describe("SequentialRequestIdGenerator class", () => {
     expect(generator.generate()).toBe("8"); // Third invocation
     // This confirms the sequence is maintained correctly
   });
+
+  test("a prefix is put in front of every id", () => {
+    const generator = new SequentialRequestIdGenerator(0, "r");
+    expect(generator.generate()).toBe("r1");
+    expect(generator.generate()).toBe("r2");
+  });
 });
